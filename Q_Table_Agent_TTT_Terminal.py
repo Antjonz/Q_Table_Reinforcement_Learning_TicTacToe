@@ -95,7 +95,7 @@ for game_num in range(epochs):
     reset_board()
     done = False
 
-    # Store moves for both players to update Q-table at the end
+    # Store moves for updating Q-table during game
     moves_x = []  # list of (state, action) for player X
     moves_o = []  # list of (state, action) for player O
 
@@ -113,33 +113,50 @@ for game_num in range(epochs):
 
         # Make the move
         make_move(action, current_player)
+        next_state = board_to_state()
 
         # Check if current player won
         if is_victory(current_player):
             if current_player == "X":
                 wins_x += 1
-                # Update Q-table: X gets reward, O gets penalty
-                for state, action in moves_x:
-                    q_table[state, action] += learning_rate * (1 - q_table[state, action])
-                for state, action in moves_o:
-                    q_table[state, action] += learning_rate * (-1 - q_table[state, action])
+                # X wins: give immediate reward
+                reward = 1
+                q_table[state, action] += learning_rate * (reward - q_table[state, action])
+
+                # Update all previous X moves with discounted reward
+                for i in range(len(moves_x) - 1):
+                    prev_state, prev_action = moves_x[i]
+                    next_max = np.max(q_table[next_state])
+                    q_table[prev_state, prev_action] += learning_rate * (0 + discount_factor * next_max - q_table[prev_state, prev_action])
+
+                # O loses: give penalty to all O moves
+                for prev_state, prev_action in moves_o:
+                    q_table[prev_state, prev_action] += learning_rate * (-1 - q_table[prev_state, prev_action])
             else:
                 wins_o += 1
-                # Update Q-table: O gets reward, X gets penalty
-                for state, action in moves_o:
-                    q_table[state, action] += learning_rate * (1 - q_table[state, action])
-                for state, action in moves_x:
-                    q_table[state, action] += learning_rate * (-1 - q_table[state, action])
+                # O wins: give immediate reward
+                reward = 1
+                q_table[state, action] += learning_rate * (reward - q_table[state, action])
+
+                # Update all previous O moves with discounted reward
+                for i in range(len(moves_o) - 1):
+                    prev_state, prev_action = moves_o[i]
+                    next_max = np.max(q_table[next_state])
+                    q_table[prev_state, prev_action] += learning_rate * (0 + discount_factor * next_max - q_table[prev_state, prev_action])
+
+                # X loses: give penalty to all X moves
+                for prev_state, prev_action in moves_x:
+                    q_table[prev_state, prev_action] += learning_rate * (-1 - q_table[prev_state, prev_action])
             done = True
 
         # Check for tie
         elif is_board_full():
             ties += 1
-            # Update Q-table: both get small positive reward for tie
-            for state, action in moves_x:
-                q_table[state, action] += learning_rate * (0.1 - q_table[state, action])
-            for state, action in moves_o:
-                q_table[state, action] += learning_rate * (0.1 - q_table[state, action])
+            # Both get small reward for tie
+            for prev_state, prev_action in moves_x:
+                q_table[prev_state, prev_action] += learning_rate * (0.1 - q_table[prev_state, prev_action])
+            for prev_state, prev_action in moves_o:
+                q_table[prev_state, prev_action] += learning_rate * (0.1 - q_table[prev_state, prev_action])
             done = True
 
         # Switch player
@@ -152,7 +169,7 @@ for game_num in range(epochs):
     exploration = max(exploration_end, exploration * exploration_decay)
 
     # Print progress every 10000 games
-    if (game_num + 1) % 50000 == 0:
+    if (game_num + 1) % 10000 == 0:
         total = game_num + 1
         print(f"Game {total}: X wins: {wins_x}, O wins: {wins_o}, Ties: {ties}")
         print(f"X win rate: {wins_x/total*100:.1f}%, O win rate: {wins_o/total*100:.1f}%, Tie rate: {ties/total*100:.1f}%")
