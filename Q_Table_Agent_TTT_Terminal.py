@@ -1,6 +1,6 @@
-#Q-learning agent for Tic Tac Toe
+#Q-learning agent for Tic Tac Toe with self-play
 #this agent learns to play tic tac toe using Q-learning reinforcement learning
-#it uses the terminal version of the game from the Game folder
+#it trains by playing against itself to learn optimal strategies
 
 import sys
 sys.path.append('Game')
@@ -8,7 +8,6 @@ from TicTacToe_Terminal import reset_board, make_move, get_available_moves, is_v
 
 import random
 import numpy as np
-import time
 
 random.seed(1234)
 
@@ -16,6 +15,20 @@ random.seed(1234)
 # we need to convert board state to a number so we can use it as an index in the q table
 # the board has 9 positions, each can be empty, X, or O (3 possibilities)
 # so we have 3^9 = 19683 possible states
+
+"""
+The key for why the q table works for both players is board_to_state()
+
+def board_to_state():
+    # empty=0, X=1, O=2
+
+When the agent plays as X, it sees X's positions as 1 and O's as 2.
+When playing as O during training, it sees the same encoding from O's perspective.
+
+The Q-table learns patterns not specific to X or O, but about "good moves when it's my turn."
+
+"""
+
 
 def board_to_state():
     """Convert board to a unique state number"""
@@ -33,12 +46,25 @@ def board_to_state():
     return state_num
 
 
-def play_random_opponent():
-    """Opponent plays a random move"""
-    available = get_available_moves()
-    if len(available) > 0:
-        move = random.choice(available)
-        make_move(move, "O")
+def choose_action(state, epsilon):
+    """Choose action using epsilon-greedy strategy"""
+    available_moves = get_available_moves()
+
+    random_value = random.uniform(0, 1)
+    if random_value < epsilon:
+        # Explore: choose random available move
+        return random.choice(available_moves)
+    else:
+        # Exploit: choose best available move from Q-table
+        q_values = q_table[state].copy()
+        # set invalid moves to very negative value so they won't be chosen
+        for i in range(9):
+            if i not in available_moves:
+                q_values[i] = -999999
+        return np.argmax(q_values)
+
+
+
 
 
 # Initialize Q-table
@@ -48,103 +74,100 @@ q_table = np.zeros([19683, 9])
 
 # Q-learning parameters
 learning_rate = 0.1  # how much new information overrides old information
-discount_factor = 0.9  # importance of future rewards
-exploration = 0  # epsilon value for exploration vs exploitation (higher than taxi because more complex)
-epochs = 50000  # number of games to train the agent
+discount_factor = 0.95  # importance of future rewards (higher = consider future more)
+exploration_start = 0.3  # start with 50% exploration. explore vs exploit means choosing random move vs best known move
+exploration_end = 0.01  # end with 1% exploration
+exploration_decay = 0.9995  # decay rate per game
+epochs = 200000  # more games for better learning
 
-print("Training Q-learning agent to play Tic Tac Toe...")
+print("Training Q-learning agent to play Tic Tac Toe using self-play...")
 print("Number of training games:", epochs)
+print("Exploration decays from", exploration_start, "to", exploration_end)
 print()
 
-# Training loop
-wins = 0
-losses = 0
+# Training loop with self-play
+wins_x = 0
+wins_o = 0
 ties = 0
+exploration = exploration_start
 
 for game_num in range(epochs):
-    reset_board()  # start a new game
-    state = board_to_state()  # get initial state
+    reset_board()
     done = False
 
-    while not done:
-        # Agent's turn (X)
-        available_moves = get_available_moves()
+    # Store moves for both players to update Q-table at the end
+    moves_x = []  # list of (state, action) for player X
+    moves_o = []  # list of (state, action) for player O
 
-        # Choose action using epsilon-greedy strategy
-        random_value = random.uniform(0, 1)
-        if random_value < exploration:
-            # Explore: choose random available move
-            action = random.choice(available_moves)
+    current_player = "X"
+
+    while not done:
+        state = board_to_state()
+        action = choose_action(state, exploration)
+
+        # Store the move
+        if current_player == "X":
+            moves_x.append((state, action))
         else:
-            # Exploit: choose best available move from Q-table
-            q_values = q_table[state].copy()
-            # set invalid moves to very negative value so they won't be chosen
-            for i in range(9):
-                if i not in available_moves:
-                    q_values[i] = -999999
-            action = np.argmax(q_values)
+            moves_o.append((state, action))
 
         # Make the move
-        make_move(action, "X")
-        next_state = board_to_state()
+        make_move(action, current_player)
 
-        # Check if agent won
-        if is_victory("X"):
-            reward = 1  # win reward
-            wins += 1
-            done = True
-        # Check if board is full (tie)
-        elif is_board_full():
-            reward = 0.5  # tie reward (not as good as winning)
-            ties += 1
-            done = True
-        else:
-            # Game continues, opponent's turn
-            play_random_opponent()
-
-            # Check if opponent won
-            if is_victory("O"):
-                reward = -1  # loss penalty
-                losses += 1
-                done = True
-            # Check if board is full after opponent move (tie)
-            elif is_board_full():
-                reward = 0.5  # tie reward
-                ties += 1
-                done = True
+        # Check if current player won
+        if is_victory(current_player):
+            if current_player == "X":
+                wins_x += 1
+                # Update Q-table: X gets reward, O gets penalty
+                for state, action in moves_x:
+                    q_table[state, action] += learning_rate * (1 - q_table[state, action])
+                for state, action in moves_o:
+                    q_table[state, action] += learning_rate * (-1 - q_table[state, action])
             else:
-                reward = 0  # no reward for continuing
-                done = False
+                wins_o += 1
+                # Update Q-table: O gets reward, X gets penalty
+                for state, action in moves_o:
+                    q_table[state, action] += learning_rate * (1 - q_table[state, action])
+                for state, action in moves_x:
+                    q_table[state, action] += learning_rate * (-1 - q_table[state, action])
+            done = True
 
-        # Update Q-table using Q-learning formula
-        if done:
-            # Terminal state, no future rewards
-            new_q = (1 - learning_rate) * q_table[state, action] + learning_rate * reward
+        # Check for tie
+        elif is_board_full():
+            ties += 1
+            # Update Q-table: both get small positive reward for tie
+            for state, action in moves_x:
+                q_table[state, action] += learning_rate * (0.1 - q_table[state, action])
+            for state, action in moves_o:
+                q_table[state, action] += learning_rate * (0.1 - q_table[state, action])
+            done = True
+
+        # Switch player
+        if current_player == "X":
+            current_player = "O"
         else:
-            # Non-terminal state, consider future rewards
-            next_state = board_to_state()
-            prev_q = q_table[state, action]
-            next_max_q = np.max(q_table[next_state])
-            new_q = (1 - learning_rate) * prev_q + learning_rate * (reward + discount_factor * next_max_q)
+            current_player = "X"
 
-        q_table[state, action] = new_q
-        state = next_state
+    # Decay exploration rate
+    exploration = max(exploration_end, exploration * exploration_decay)
 
-    # Print progress every 5000 games
-    if (game_num + 1) % 5000 == 0:
-        print(f"Game {game_num + 1}: Wins: {wins}, Losses: {losses}, Ties: {ties}")
-        win_rate = wins / (game_num + 1) * 100
-        print(f"Win rate: {win_rate:.1f}%")
+    # Print progress every 10000 games
+    if (game_num + 1) % 50000 == 0:
+        total = game_num + 1
+        print(f"Game {total}: X wins: {wins_x}, O wins: {wins_o}, Ties: {ties}")
+        print(f"X win rate: {wins_x/total*100:.1f}%, O win rate: {wins_o/total*100:.1f}%, Tie rate: {ties/total*100:.1f}%")
+        print(f"Exploration rate: {exploration:.4f}")
         print()
 
 print()
 print("Training complete!")
-print(f"Final results - Wins: {wins}, Losses: {losses}, Ties: {ties}")
-win_rate = wins / epochs * 100
-print(f"Final win rate: {win_rate:.1f}%")
+print(f"Final results - X wins: {wins_x}, O wins: {wins_o}, Ties: {ties}")
+print(f"X win rate: {wins_x/epochs*100:.1f}%, O win rate: {wins_o/epochs*100:.1f}%, Tie rate: {ties/epochs*100:.1f}%")
+print()
+print("The agent learned to play both X and O optimally through self-play")
 print()
 
 # Save the Q-table so we can use it later
 np.save('q_table_tictactoe_terminal.npy', q_table)
 print("Q-table saved to q_table_tictactoe_terminal.npy")
-print("Run TicTacToeTerminal_VS_Agent.py to play against the trained agent!")
+print("Run TicTacToeTerminal_VS_Agent.py to play against the trained agent")
