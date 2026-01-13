@@ -32,8 +32,8 @@ The Q-table learns patterns not specific to X or O, but about "good moves when i
 
 def board_to_state():
     """Convert board to a unique state number"""
-    # we'll use a simple encoding: empty=0, X=1, O=2
-    # then treat it like a base-3 number
+    # We'll use a simple encoding: empty=0, X=1, O=2
+    # Then treat it like a base-3 number
     state_num = 0
     for i in range(9):
         if board[i] == " ":
@@ -75,10 +75,11 @@ q_table = np.zeros([19683, 9])
 # Q-learning parameters
 learning_rate = 0.1  # how much new information overrides old information
 discount_factor = 0.95  # importance of future rewards (higher = consider future more)
-exploration_start = 0.3  # start with 50% exploration. explore vs exploit means choosing random move vs best known move
-exploration_end = 0.01  # end with 1% exploration
-exploration_decay = 0.9995  # decay rate per game
-epochs = 200000  # more games for better learning
+exploration_start = 0.1  # start with 50% exploration
+exploration_end = 0.001  # end with 1% exploration
+epochs = 300000  # more games for better learning
+exploration_decay = (exploration_end / exploration_start) ** (1 / epochs)  # calculate decay to reach end by final epoch
+
 
 print("Training Q-learning agent to play Tic Tac Toe using self-play...")
 print("Number of training games:", epochs)
@@ -95,21 +96,11 @@ for game_num in range(epochs):
     reset_board()
     done = False
 
-    # Store moves for updating Q-table during game
-    moves_x = []  # list of (state, action) for player X
-    moves_o = []  # list of (state, action) for player O
-
     current_player = "X"
 
     while not done:
         state = board_to_state()
         action = choose_action(state, exploration)
-
-        # Store the move
-        if current_player == "X":
-            moves_x.append((state, action))
-        else:
-            moves_o.append((state, action))
 
         # Make the move
         make_move(action, current_player)
@@ -117,53 +108,32 @@ for game_num in range(epochs):
 
         # Check if current player won
         if is_victory(current_player):
+            # Winner gets reward, update this move immediately
+            reward = 1
+            q_table[state, action] += learning_rate * (reward - q_table[state, action])
+            
             if current_player == "X":
                 wins_x += 1
-                # X wins: give immediate reward
-                reward = 1
-                q_table[state, action] += learning_rate * (reward - q_table[state, action])
-
-                # Update all previous X moves with discounted reward
-                for i in range(len(moves_x) - 1):
-                    prev_state, prev_action = moves_x[i]
-                    next_max = np.max(q_table[next_state])
-                    q_table[prev_state, prev_action] += learning_rate * (0 + discount_factor * next_max - q_table[prev_state, prev_action])
-
-                # O loses: give penalty to all O moves
-                for prev_state, prev_action in moves_o:
-                    q_table[prev_state, prev_action] += learning_rate * (-1 - q_table[prev_state, prev_action])
             else:
                 wins_o += 1
-                # O wins: give immediate reward
-                reward = 1
-                q_table[state, action] += learning_rate * (reward - q_table[state, action])
-
-                # Update all previous O moves with discounted reward
-                for i in range(len(moves_o) - 1):
-                    prev_state, prev_action = moves_o[i]
-                    next_max = np.max(q_table[next_state])
-                    q_table[prev_state, prev_action] += learning_rate * (0 + discount_factor * next_max - q_table[prev_state, prev_action])
-
-                # X loses: give penalty to all X moves
-                for prev_state, prev_action in moves_x:
-                    q_table[prev_state, prev_action] += learning_rate * (-1 - q_table[prev_state, prev_action])
             done = True
 
         # Check for tie
         elif is_board_full():
+            # Tie game - small reward
+            reward = 0.5
+            q_table[state, action] += learning_rate * (reward - q_table[state, action])
             ties += 1
-            # Both get small reward for tie
-            for prev_state, prev_action in moves_x:
-                q_table[prev_state, prev_action] += learning_rate * (0.1 - q_table[prev_state, prev_action])
-            for prev_state, prev_action in moves_o:
-                q_table[prev_state, prev_action] += learning_rate * (0.1 - q_table[prev_state, prev_action])
             done = True
-
-        # Switch player
-        if current_player == "X":
-            current_player = "O"
+        
         else:
-            current_player = "X"
+            # Game continues - use temporal difference learning
+            # Update based on best future Q-value from next state
+            next_max = np.max(q_table[next_state])
+            q_table[state, action] += learning_rate * (0 + discount_factor * next_max - q_table[state, action])
+            
+            # Switch player
+            current_player = "O" if current_player == "X" else "X"
 
     # Decay exploration rate
     exploration = max(exploration_end, exploration * exploration_decay)
