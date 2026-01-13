@@ -45,6 +45,36 @@ def is_victory(icon):
         return False
 
 
+# Helper functions for Q-learning agent
+def reset_board():
+    """Reset the board to empty state"""
+    global board
+    board = [" " for i in range(9)]
+    return board
+
+
+def make_move(position, icon):
+    """Make a move without input - for agent use"""
+    if board[position] == " ":
+        board[position] = icon
+        return True
+    return False
+
+
+def get_available_moves():
+    """Get list of available positions"""
+    moves = []
+    for i in range(9):
+        if board[i] == " ":
+            moves.append(i)
+    return moves
+
+
+def is_board_full():
+    """Check if board is full"""
+    return " " not in board
+
+
 # The main game loop
 while True: 
 
