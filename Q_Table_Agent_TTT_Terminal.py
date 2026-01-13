@@ -49,7 +49,7 @@ q_table = np.zeros([19683, 9])
 # Q-learning parameters
 learning_rate = 0.1  # how much new information overrides old information
 discount_factor = 0.9  # importance of future rewards
-exploration = 0.3  # epsilon value for exploration vs exploitation (higher than taxi because more complex)
+exploration = 0  # epsilon value for exploration vs exploitation (higher than taxi because more complex)
 epochs = 50000  # number of games to train the agent
 
 print("Training Q-learning agent to play Tic Tac Toe...")
@@ -145,6 +145,6 @@ print(f"Final win rate: {win_rate:.1f}%")
 print()
 
 # Save the Q-table so we can use it later
-np.save('q_table_tictactoe.npy', q_table)
-print("Q-table saved to q_table_tictactoe.npy")
+np.save('q_table_tictactoe_terminal.npy', q_table)
+print("Q-table saved to q_table_tictactoe_terminal.npy")
 print("Run TicTacToeTerminal_VS_Agent.py to play against the trained agent!")

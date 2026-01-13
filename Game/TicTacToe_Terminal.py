@@ -75,30 +75,31 @@ def is_board_full():
     return " " not in board
 
 
-# The main game loop
-while True: 
+# The main game loop - only runs if this file is run directly
+if __name__ == "__main__":
+    while True:
 
-    print_board()
-    player_move("X")
-    print_board()
-
-    if is_victory("X"):
-        print("X wins! Congratulations!")
-        break
-
-    if " " not in board:
         print_board()
-        print("It's a tie!")
-        break
-
-    player_move("O")
-
-    if is_victory("O"):
+        player_move("X")
         print_board()
-        print("O wins! Congratulations!")
-        break
-    
-    if " " not in board:
-        print_board()
-        print("It's a tie!")
-        break
+
+        if is_victory("X"):
+            print("X wins! Congratulations!")
+            break
+
+        if " " not in board:
+            print_board()
+            print("It's a tie!")
+            break
+
+        player_move("O")
+
+        if is_victory("O"):
+            print_board()
+            print("O wins! Congratulations!")
+            break
+
+        if " " not in board:
+            print_board()
+            print("It's a tie!")
+            break
