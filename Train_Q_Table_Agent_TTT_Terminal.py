@@ -96,11 +96,21 @@ for game_num in range(epochs):
     reset_board()
     done = False
 
+    # Track moves for both players to penalize loser
+    moves_x = []  # list of (state, action) for player X
+    moves_o = []  # list of (state, action) for player O
+
     current_player = "X"
 
     while not done:
         state = board_to_state()
         action = choose_action(state, exploration)
+
+        # Track the move
+        if current_player == "X":
+            moves_x.append((state, action))
+        else:
+            moves_o.append((state, action))
 
         # Make the move
         make_move(action, current_player)
@@ -111,7 +121,12 @@ for game_num in range(epochs):
             # Winner gets reward, update this move immediately
             reward = 1
             q_table[state, action] += learning_rate * (reward - q_table[state, action])
-            
+
+            # Penalize all moves of the losing player
+            losing_moves = moves_o if current_player == "X" else moves_x
+            for lose_state, lose_action in losing_moves:
+                q_table[lose_state, lose_action] += learning_rate * (-1 - q_table[lose_state, lose_action])
+
             if current_player == "X":
                 wins_x += 1
             else:
@@ -125,13 +140,13 @@ for game_num in range(epochs):
             q_table[state, action] += learning_rate * (reward - q_table[state, action])
             ties += 1
             done = True
-        
+
         else:
             # Game continues - use temporal difference learning
             # Update based on best future Q-value from next state
             next_max = np.max(q_table[next_state])
             q_table[state, action] += learning_rate * (0 + discount_factor * next_max - q_table[state, action])
-            
+
             # Switch player
             current_player = "O" if current_player == "X" else "X"
 
