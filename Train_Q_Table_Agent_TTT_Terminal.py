@@ -75,10 +75,10 @@ q_table = np.zeros([19683, 9])
 # Q-learning parameters
 learning_rate = 0.1  # how much new information overrides old information
 discount_factor = 0.95  # importance of future rewards (higher = consider future more)
-exploration_start = 0.1  # start with 50% exploration
+exploration_start = 0.5  # start with 50% exploration
 exploration_end = 0.001  # end with 1% exploration
 epochs = 300000  # more games for better learning
-exploration_decay = (exploration_end / exploration_start) ** (1 / epochs)  # calculate decay to reach end by final epoch
+exploration_decay = (exploration_end / exploration_start) ** (1 / (epochs*0.5))  # calculate decay to reach end by final epoch
 
 
 print("Training Q-learning agent to play Tic Tac Toe using self-play...")
@@ -121,7 +121,7 @@ for game_num in range(epochs):
         # Check for tie
         elif is_board_full():
             # Tie game - small reward
-            reward = 0.5
+            reward = 0.1
             q_table[state, action] += learning_rate * (reward - q_table[state, action])
             ties += 1
             done = True
@@ -151,7 +151,7 @@ print("Training complete!")
 print(f"Final results - X wins: {wins_x}, O wins: {wins_o}, Ties: {ties}")
 print(f"X win rate: {wins_x/epochs*100:.1f}%, O win rate: {wins_o/epochs*100:.1f}%, Tie rate: {ties/epochs*100:.1f}%")
 print()
-print("The agent learned to play both X and O optimally through self-play")
+print("Training complete")
 print()
 
 # Save the Q-table so we can use it later
