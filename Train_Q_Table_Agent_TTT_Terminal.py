@@ -78,7 +78,7 @@ learning_rate_end = 0.01  # end with low learning rate for fine-tuning
 discount_factor = 0.95  # importance of future rewards (higher = consider future more)
 exploration_start = 0.9  # start with 90% exploration to explore more states
 exploration_end = 0.0  # end with 0% exploration for pure exploitation
-epochs = 500000  # more games for better learning
+epochs = 300000  # more games for better learning
 exploration_decay = (exploration_end / exploration_start) ** (1 / (epochs*0.7)) if exploration_start > 0 else 1  # decay faster in first 70%
 learning_rate_decay = (learning_rate_end / learning_rate_start) ** (1 / epochs)
 
@@ -124,6 +124,23 @@ for game_num in range(epochs):
             if current_player == "X":
                 wins_x += 1
                 # X won - update all X moves with discounted rewards (later moves more important)
+                """
+                Loop through ALL the moves X made during this game.
+
+                i is the move number (0=first move, 1=second move, etc.)
+                s is the board state when X made that move
+                a is the action (position) X chose
+
+                
+                Calculate the reward for this move:
+
+                len(moves_x) = total moves X made (e.g., 3 moves)
+                len(moves_x) - i - 1 = how far this move is from the end
+                Example: If X made 3 moves total:
+                Move 0 (first): (0.95 ** 2) = 0.90 reward
+                Move 1 (middle): (0.95 ** 1) = 0.95 reward
+                Move 2 (last/winning): (0.95 ** 0) = 1.0 reward
+                """
                 for i, (s, a) in enumerate(moves_x):
                     # Discount earlier moves
                     reward = (discount_factor ** (len(moves_x) - i - 1)) * 1.0
