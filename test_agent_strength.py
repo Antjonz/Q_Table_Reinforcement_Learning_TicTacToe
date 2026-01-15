@@ -17,23 +17,23 @@ except:
     exit()
 
 
-def board_to_state():
-    """Convert board to a unique state number"""
+def board_to_state(current_player):
+    """Convert board to a unique state number from current player's perspective"""
     state_num = 0
     for i in range(9):
         if ttt.board[i] == " ":
             value = 0
-        elif ttt.board[i] == "X":
-            value = 1
-        elif ttt.board[i] == "O":
-            value = 2
+        elif ttt.board[i] == current_player:
+            value = 1  # My pieces
+        else:
+            value = 2  # Opponent's pieces
         state_num += value * (3 ** i)
     return state_num
 
 
 def agent_move(player_symbol):
     """Agent makes a move using the trained Q-table"""
-    state = board_to_state()
+    state = board_to_state(player_symbol)
     available_moves = ttt.get_available_moves()
     q_values = q_table[state].copy()
 
