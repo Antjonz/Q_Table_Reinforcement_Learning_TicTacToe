@@ -8,14 +8,14 @@ import TicTacToe_Terminal as ttt
 
 import numpy as np
 
-# Load the trained Q-table
+# Load the trained Q-tables
 try:
-    q_table = np.load('q_table_tictactoe_terminal.npy')
-    print("Q-table loaded successfully!")
+    q_table_x = np.load('q_table_x.npy')
+    print("Q-table for X loaded successfully!")
     print()
 except:
-    print("Error: Could not load q_table_tictactoe_terminal.npy")
-    print("Please run Q_Table_Agent_TTT_Terminal.py first to train the agent")
+    print("Error: Could not load q_table_x.npy")
+    print("Please run Train_Q_Table_Agent_TTT_Terminal.py first to train the agent")
     exit()
 
 
@@ -38,7 +38,7 @@ def agent_move():
     """Agent makes a move using the trained Q-table"""
     state = board_to_state("X")  # Agent plays as X
     available_moves = ttt.get_available_moves()
-    q_values = q_table[state].copy()
+    q_values = q_table_x[state].copy()
 
     # Set invalid moves to very negative value so they won't be chosen
     for i in range(9):

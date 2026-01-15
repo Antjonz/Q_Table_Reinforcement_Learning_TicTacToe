@@ -2,7 +2,6 @@
 
 A learning project to understand Q-table based reinforcement learning by training an agent to play Tic Tac Toe.
 
-In the latest version it's unbeatable.
 
 
 ## What are Q-Tables?
@@ -71,14 +70,23 @@ Built my own Tic Tac Toe game ([Game/](Game/)) and applied Q-learning to it. Key
 **Training improvements**:
 - **Monte Carlo learning**: Q-values updated at end of game, not during play
   - Better for turn-based games where intermediate moves don't have immediate rewards
-- **Learning rate decay**: Starts at 0.3 (aggressive learning), decays to 0.01 (fine-tuning)
+- **Separate Q-tables for X and O**: Each player has its own Q-table
+  - Prevents conflicting updates between X and O strategies
+  - X learns optimal first-player strategy, O learns optimal second-player strategy
+  - Both still use player-perspective encoding to learn general patterns
+- **Learning rate decay**: Starts at 0.3 (aggressive learning), decays to 0.001 (fine-tuning)
   - Early: learn quickly from new experiences
-  - Late: small adjustments to converge on optimal values
-- **Higher exploration**: Starts at 90% exploration, decays to 0%
-  - Forces agent to explore most states early
-  - Ends with pure exploitation of learned strategy
-- **More training**: Increased from 300k to 500k games
+  - Late: very small adjustments to converge on optimal values
+- **Two-phase exploration**: Starts at 90% exploration, reaches 0% at half training
+  - First 500k games: Exploration phase - agent tries different strategies
+  - Last 500k games: Exploitation phase - agent purely refines optimal play with no randomness
+  - This clear separation helps agent explore thoroughly then converge fully
+- **Higher tie reward**: Tie reward increased from 0.5 to 0.9
+  - Since optimal Tic Tac Toe play results in a tie, this is nearly as good as winning
+  - Encourages defensive play and prevents risky winning attempts
+- **Extended training**: 2 million games total
   - More opportunities to encounter and learn from each state
+  - Long exploitation phase ensures convergence to optimal play
 
 ## Running the Project
 
@@ -106,10 +114,40 @@ python test_agent_strength.py
 
 ## What I Learned
 
-- **Exploration-exploitation tradeoff**: Too much exploration means never settling on good strategies, too little means getting stuck in local optima
+- **Exploration-exploitation tradeoff**: Too much exploration means never settling on good strategies, too little means getting stuck in local optima. Two-phase approach (explore first half, exploit second half) works best
 - **Credit assignment**: Important to reward the sequence of moves that led to victory, not just the final move. Discounting earlier moves helps prioritize moves that directly lead to wins
 - **Self-play effectiveness**: Training against yourself creates a curriculum that automatically gets harder as you improve
 - **State representation matters**: How you encode states affects learning speed and memory requirements. Encoding from player perspective was critical for shared learning
+- **Separate strategies per player**: X and O need different Q-tables since optimal first-player strategy differs from optimal second-player strategy
+- **Reward structure matters**: High tie reward (0.9) is crucial for Tic Tac Toe since optimal play results in ties. Helps agent learn defensive play
 - **Discount factor tuning**: Higher values make the agent consider long-term strategy, lower values make it short-sighted
-- **Learning rate decay**: Starting aggressive and ending conservative helps balance exploration with convergence
+- **Learning rate decay**: Starting aggressive (0.3) and ending very conservative (0.001) helps balance exploration with convergence
 - **Monte Carlo vs TD learning**: For turn-based games with clear win/loss outcomes, updating at game end (Monte Carlo) works better than updating every step (Temporal Difference)
+- **Exploration bugs are silent killers**: Broken exploration decay can make agent train on random noise. Always verify decay formulas work correctly
+- **Extended exploitation phase**: Having a long phase with zero exploration (pure optimal play) helps the agent fully converge to best strategy
+
+
+
+
+
+## Limitations Discovered
+
+After extensive training (2M games, ~90% tie rate in self-play), the agent still occasionally loses to random opponents. This reveals the fundamental limitations of Q-table learning:
+
+**Why perfect play is impossible with Q-tables:**
+- **Incomplete state coverage**: Even with millions of games, some rare board positions appear only a few times or not at all
+- **No generalization**: Q-tables can't recognize that similar positions require similar strategies. Each of the 19,683 states must be learned independently
+- **Rare states learned poorly**: States that appear infrequently during training get unreliable Q-values from limited experience
+- **Random opponents create chaos**: Random players create unusual board positions that rarely appear during optimal self-play training
+
+**Current performance:**
+- 90% tie rate in self-play (near-optimal)
+- ~7% X wins, ~3% O wins during training (mistakes during exploration phase)
+- Against random opponents: Agent wins most games but occasionally loses in unusual positions
+
+**The remaining ~10% non-ties are the cost of using Q-tables.** To achieve perfect play, you'd need:
+- **Neural networks** (Deep Q-Learning, policy networks) that generalize patterns across similar states
+- **Symmetry exploitation** to reduce state space by treating rotations/reflections as equivalent
+- **Minimax with alpha-beta pruning** for guaranteed optimal play (but not learning-based)
+
+For a learning project, 90% optimal play demonstrates that Q-learning works well for simple games. The limitations show why modern RL uses neural networks instead of lookup tables.
