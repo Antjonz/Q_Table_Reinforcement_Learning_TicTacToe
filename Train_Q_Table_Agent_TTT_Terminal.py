@@ -30,23 +30,23 @@ The Q-table learns patterns not specific to X or O, but about "good moves when i
 """
 
 
-def board_to_state():
-    """Convert board to a unique state number"""
-    # We'll use a simple encoding: empty=0, X=1, O=2
-    # Then treat it like a base-3 number
+def board_to_state(current_player):
+    """Convert board to a unique state number from current player's perspective"""
+    # Encode from current player's perspective: empty=0, me=1, opponent=2
+    # This way both X and O can use the same Q-table
     state_num = 0
     for i in range(9):
         if board[i] == " ":
             value = 0
-        elif board[i] == "X":
-            value = 1
-        elif board[i] == "O":
-            value = 2
+        elif board[i] == current_player:
+            value = 1  # My pieces
+        else:
+            value = 2  # Opponent's pieces
         state_num += value * (3 ** i)
     return state_num
 
 
-def choose_action(state, epsilon):
+def choose_action(state, epsilon, q_table):
     """Choose action using epsilon-greedy strategy"""
     available_moves = get_available_moves()
 
@@ -67,83 +67,155 @@ def choose_action(state, epsilon):
 
 
 
-# Initialize Q-table
+# Initialize separate Q-tables for X and O
 # states: 19683 possible board configurations (3^9)
 # actions: 9 possible moves (positions 0-8)
-q_table = np.zeros([19683, 9])
+q_table_x = np.zeros([19683, 9])
+q_table_o = np.zeros([19683, 9])
 
 # Q-learning parameters
-learning_rate = 0.1  # how much new information overrides old information
-discount_factor = 0.95  # importance of future rewards (higher = consider future more)
-exploration_start = 0.5  # start with 50% exploration
-exploration_end = 0.001  # end with 1% exploration
-epochs = 300000  # more games for better learning
-exploration_decay = (exploration_end / exploration_start) ** (1 / (epochs*0.5))  # calculate decay to reach end by final epoch
+learning_rate_start = 0.3  # start with high learning rate
+learning_rate_end = 0.01  # end with very low learning rate for fine-tuning
+discount_factor = 0.98  # importance of future rewards (higher = consider future more, better for defensive play)
+exploration_start = 0.95  # start with 95% exploration
+exploration_end = 0.0  # end with 0% exploration for pure optimal play
+epochs = 2000000  # 2 million games for better convergence
+exploration_half_life = epochs // 3  # Exploration ends at 1/3 of training (666k games)
+exploration_decay = (0.001 / exploration_start) ** (1 / exploration_half_life)
+learning_rate_decay = (learning_rate_end / learning_rate_start) ** (1 / epochs)
+
+# Mixed training: O trains against random X for 10% of games to learn defensive play
+# Lower ratio to maintain high self-play performance while still exposing O to chaos
+random_opponent_ratio = 0.1  # 10% of games have purely random X
 
 
-print("Training Q-learning agent to play Tic Tac Toe using self-play...")
+print("Training Q-learning agent to play Tic Tac Toe...")
 print("Number of training games:", epochs)
-print("Exploration decays from", exploration_start, "to", exploration_end)
+print(f"Exploration: {exploration_start} -> {exploration_end}")
+print(f"O trains against random X in {random_opponent_ratio*100:.0f}% of games")
 print()
 
-# Training loop with self-play
+# Training loop with mixed self-play and random opponents
 wins_x = 0
 wins_o = 0
 ties = 0
+random_games = 0
 exploration = exploration_start
+learning_rate = learning_rate_start
 
 for game_num in range(epochs):
     reset_board()
     done = False
 
+    # Track moves for both players (state, action) pairs
+    moves_x = []
+    moves_o = []
+
+    # Decide if this game has random X opponent for O to learn defense
+    use_random_x = random.random() < random_opponent_ratio
+    if use_random_x:
+        random_games += 1
+
     current_player = "X"
 
+    # Play out the full game
     while not done:
-        state = board_to_state()
-        action = choose_action(state, exploration)
+        state = board_to_state(current_player)
+
+        # Choose action
+        if current_player == "X":
+            if use_random_x:
+                # X plays completely randomly (no Q-table, no learning)
+                action = random.choice(get_available_moves())
+            else:
+                # X uses Q-table with exploration
+                action = choose_action(state, exploration, q_table_x)
+            moves_x.append((state, action))
+        else:
+            # O always uses Q-table and learns
+            action = choose_action(state, exploration, q_table_o)
+            moves_o.append((state, action))
 
         # Make the move
         make_move(action, current_player)
-        next_state = board_to_state()
 
         # Check if current player won
         if is_victory(current_player):
-            # Winner gets reward, update this move immediately
-            reward = 1
-            q_table[state, action] += learning_rate * (reward - q_table[state, action])
-            
             if current_player == "X":
                 wins_x += 1
+                # X won - update all X moves with discounted rewards (later moves more important)
+                """
+                Loop through ALL the moves X made during this game.
+
+                i is the move number (0=first move, 1=second move, etc.)
+                s is the board state when X made that move
+                a is the action (position) X chose
+
+
+                Calculate the reward for this move:
+
+                len(moves_x) = total moves X made (e.g., 3 moves)
+                len(moves_x) - i - 1 = how far this move is from the end
+                Example: If X made 3 moves total:
+                Move 0 (first): (0.98 ** 2) = 0.96 reward
+                Move 1 (middle): (0.98 ** 1) = 0.98 reward
+                Move 2 (last/winning): (0.98 ** 0) = 1.0 reward
+
+                Only update X Q-table if X wasn't playing randomly
+                """
+                if not use_random_x:
+                    for i, (s, a) in enumerate(moves_x):
+                        reward = (discount_factor ** (len(moves_x) - i - 1)) * 1.0
+                        q_table_x[s, a] += learning_rate * (reward - q_table_x[s, a])
+
+                # O lost - always update (O always learns)
+                for i, (s, a) in enumerate(moves_o):
+                    reward = (discount_factor ** (len(moves_o) - i - 1)) * -1.0
+                    q_table_o[s, a] += learning_rate * (reward - q_table_o[s, a])
             else:
                 wins_o += 1
+                # O won - always update
+                for i, (s, a) in enumerate(moves_o):
+                    reward = (discount_factor ** (len(moves_o) - i - 1)) * 1.0
+                    q_table_o[s, a] += learning_rate * (reward - q_table_o[s, a])
+
+                # X lost - only update if not random
+                if not use_random_x:
+                    for i, (s, a) in enumerate(moves_x):
+                        reward = (discount_factor ** (len(moves_x) - i - 1)) * -1.0
+                        q_table_x[s, a] += learning_rate * (reward - q_table_x[s, a])
             done = True
 
         # Check for tie
         elif is_board_full():
-            # Tie game - small reward
-            reward = 0.1
-            q_table[state, action] += learning_rate * (reward - q_table[state, action])
             ties += 1
+            # Both players get high reward for achieving optimal play (tie)
+            # Only update X if not random
+            if not use_random_x:
+                for i, (s, a) in enumerate(moves_x):
+                    reward = (discount_factor ** (len(moves_x) - i - 1)) * 0.9
+                    q_table_x[s, a] += learning_rate * (reward - q_table_x[s, a])
+
+            # O always learns
+            for i, (s, a) in enumerate(moves_o):
+                reward = (discount_factor ** (len(moves_o) - i - 1)) * 0.9
+                q_table_o[s, a] += learning_rate * (reward - q_table_o[s, a])
             done = True
-        
+
         else:
-            # Game continues - use temporal difference learning
-            # Update based on best future Q-value from next state
-            next_max = np.max(q_table[next_state])
-            q_table[state, action] += learning_rate * (0 + discount_factor * next_max - q_table[state, action])
-            
             # Switch player
             current_player = "O" if current_player == "X" else "X"
 
-    # Decay exploration rate
+    # Decay exploration and learning rates
     exploration = max(exploration_end, exploration * exploration_decay)
+    learning_rate = max(learning_rate_end, learning_rate * learning_rate_decay)
 
-    # Print progress every 10000 games
-    if (game_num + 1) % 10000 == 0:
+    # Print progress every 50000 games
+    if (game_num + 1) % 50000 == 0:
         total = game_num + 1
         print(f"Game {total}: X wins: {wins_x}, O wins: {wins_o}, Ties: {ties}")
         print(f"X win rate: {wins_x/total*100:.1f}%, O win rate: {wins_o/total*100:.1f}%, Tie rate: {ties/total*100:.1f}%")
-        print(f"Exploration rate: {exploration:.4f}")
+        print(f"Random games: {random_games} ({random_games/total*100:.1f}%), Exploration: {exploration:.4f}, Learning rate: {learning_rate:.4f}")
         print()
 
 print()
@@ -154,7 +226,8 @@ print()
 print("Training complete")
 print()
 
-# Save the Q-table so we can use it later
-np.save('q_table_tictactoe_terminal.npy', q_table)
-print("Q-table saved to q_table_tictactoe_terminal.npy")
+# Save both Q-tables so we can use them later
+np.save('q_table_x.npy', q_table_x)
+np.save('q_table_o.npy', q_table_o)
+print("Q-tables saved to q_table_x.npy and q_table_o.npy")
 print("Run TicTacToeTerminal_VS_Agent.py to play against the trained agent")
