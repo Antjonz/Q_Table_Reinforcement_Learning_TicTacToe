@@ -96,7 +96,8 @@ python Train_Q_Table_Agent_TTT_Terminal.py
 ```
 
 ![Training Output](screenshots/Screenshot%201.png)
-*Screenshot from earlier version - current version achieves ~95-100% tie rate in self-play*
+
+*Screenshot from earlier version - current version achieves ~80-90% tie rate in self-play*
 
 Play against the trained agent:
 ```bash
